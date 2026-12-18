@@ -14,17 +14,12 @@ if TYPE_CHECKING:
 
 
 def _ensure_indicators(df: pd.DataFrame) -> pd.DataFrame:
-    """Add required technical indicators if missing."""
-    df = df.copy()
-    if 'SMA_50' not in df.columns:
-        df['SMA_50'] = df['Close'].rolling(window=50).mean()
-    if 'SMA_200' not in df.columns:
-        df['SMA_200'] = df['Close'].rolling(window=200).mean()
-    if 'EMA_50' not in df.columns:
-        df['EMA_50'] = df['Close'].ewm(span=50, adjust=False).mean()
-    if 'EMA_200' not in df.columns:
-        df['EMA_200'] = df['Close'].ewm(span=200, adjust=False).mean()
-    return df
+    """Add required technical indicators if missing using shared DataManager helper."""
+    required = {'SMA_50', 'SMA_200', 'EMA_50', 'EMA_200'}
+    if required.issubset(df.columns):
+        return df
+    from app.data_manager import DataManager
+    return DataManager.compute_technical_indicators(df)
 
 
 def _get_resample_period(
@@ -36,16 +31,16 @@ def _get_resample_period(
     based on the selected time period or date range.
     """
     if date_range:
-        days = (date_range[1] - date_range[0]).days
+        days = (pd.Timestamp(date_range[1]) - pd.Timestamp(date_range[0])).days
         if days <= 90:  # Up to ~3 months
             return 'D'
         elif days <= 730:  # Up to 2 years
             return 'W'
         else:
-            return 'M'
+            return 'ME'
 
     if period in ['2Y', '3Y', '5Y', 'All_Time']:
-        return 'M'  # Month
+        return 'ME'  # Month end
     elif period in ['3M', '6M', '1Y']:
         return 'W'  # Week
     else:
@@ -98,8 +93,8 @@ def create_detailed_price_figure(
         Plotly Figure object with subplots for price+indicators and volume
     """
     if config is None:
-        from app.config import AppConfig
-        config = AppConfig()
+        from app.config import get_config
+        config = get_config()
 
     if df.empty:
         fig = go.Figure()

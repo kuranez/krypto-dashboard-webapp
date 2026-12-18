@@ -138,3 +138,14 @@ class AppConfig:
     def get_plotly_template(self) -> str:
         """Get the default Plotly template."""
         return 'plotly_white'
+
+
+_DEFAULT_CONFIG: AppConfig | None = None
+
+
+def get_config() -> AppConfig:
+    """Return the shared application configuration singleton."""
+    global _DEFAULT_CONFIG
+    if _DEFAULT_CONFIG is None:
+        _DEFAULT_CONFIG = AppConfig()
+    return _DEFAULT_CONFIG

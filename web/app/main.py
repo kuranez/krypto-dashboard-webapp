@@ -6,19 +6,20 @@ HoloViz Panel-based cryptocurrency dashboard with modular dashboard support.
 from pathlib import Path
 import sys
 
+# Ensure web root is on sys.path so `app`, `components`, and `figures` resolve uniformly
+_web_root = Path(__file__).resolve().parent.parent
+if str(_web_root) not in sys.path:
+    sys.path.insert(0, str(_web_root))
+
 import panel as pn
 import param
 
-from config import AppConfig
-from dashboard_registry import DashboardRegistry
-
-# Ensure app directory is on sys.path so 'components' and other subpackages import reliably
-_app_dir = Path(__file__).parent
-for p in (str(_app_dir), str(_app_dir.parent)):
-    if p not in sys.path:
-        sys.path.append(p)
+from app.config import get_config
+from app.dashboard_registry import DashboardRegistry
+from components.helpers import has_loaded_data, load_market_data
 
 pn.extension('plotly')
+pn.config.respect_explicit_sizing = True
 
 class DashboardApp(param.Parameterized):
     """Main dashboard application class."""
@@ -27,9 +28,14 @@ class DashboardApp(param.Parameterized):
     
     def __init__(self, **params):
         super().__init__(**params)
-        self.config = AppConfig()
+        self.config = get_config()
         self.registry = DashboardRegistry()
         self.current_dashboard_instance = None
+        self.current_dashboard_name = None
+        self.dashboard_instances = {}
+        self.dashboard_layouts = {}
+        self._data_version = 0
+        self._instance_versions = {}
         self.registry.discover_dashboards()
         # Create UI components
         self._create_main_area()
@@ -100,24 +106,40 @@ class DashboardApp(param.Parameterized):
             self._load_dashboard(event.new)
     
     def _on_load_data_click(self, event):
-        """Handle load data button click."""
-        if self.current_dashboard_instance and hasattr(self.current_dashboard_instance, 'refresh_data'):
-            self.current_dashboard_instance.refresh_data()
+        """Load shared market data once for every dashboard and refresh active view."""
+        self.load_data_button.disabled = True
+        self.load_data_button.name = 'Loading...'
+        try:
+            load_market_data(self.config.available_symbols, force_refresh=True)
+            self._data_version += 1
+            if self.current_dashboard_instance and hasattr(self.current_dashboard_instance, 'refresh_data'):
+                self.current_dashboard_instance.refresh_data()
+                if self.current_dashboard_name:
+                    self._instance_versions[self.current_dashboard_name] = self._data_version
+        finally:
+            self.load_data_button.name = 'Load Data'
+            self.load_data_button.disabled = False
     
     def _load_dashboard(self, dashboard_name):
-        """Load and display the selected dashboard."""
+        """Load and display the selected dashboard, reusing shared loaded data."""
         try:
             dashboard_class = self.registry.get_dashboard(dashboard_name)
             if dashboard_class:
-                # Create new dashboard instance
-                self.current_dashboard_instance = dashboard_class()
-                
-                # Update main content with error handling
+                if dashboard_name not in self.dashboard_instances:
+                    self.dashboard_instances[dashboard_name] = dashboard_class()
+                self.current_dashboard_instance = self.dashboard_instances[dashboard_name]
+                self.current_dashboard_name = dashboard_name
+
                 try:
-                    dashboard_content = self.current_dashboard_instance.create_dashboard()
-                    # Clear and update the Column
+                    if dashboard_name not in self.dashboard_layouts:
+                        self.dashboard_layouts[dashboard_name] = self.current_dashboard_instance.create_dashboard()
+
+                    if has_loaded_data() and self._instance_versions.get(dashboard_name, -1) != self._data_version:
+                        self.current_dashboard_instance.refresh_data()
+                        self._instance_versions[dashboard_name] = self._data_version
+
                     self.main_content.clear()
-                    self.main_content.append(dashboard_content)
+                    self.main_content.append(self.dashboard_layouts[dashboard_name])
                 except Exception as e:
                     error_pane = pn.pane.Markdown(
                         f"## Error Creating Dashboard\n\n```\n{str(e)}\n```\n\n"

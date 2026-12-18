@@ -33,8 +33,8 @@ def create_simple_price_chart(
         Plotly Figure object
     """
     if config is None:
-        from app.config import AppConfig
-        config = AppConfig()
+        from app.config import get_config
+        config = get_config()
     
     if df.empty:
         # Return empty chart with message

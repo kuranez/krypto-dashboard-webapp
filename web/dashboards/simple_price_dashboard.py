@@ -5,13 +5,25 @@ A basic dashboard showing just a price chart for one cryptocurrency.
 
 import panel as pn
 
-from base_dashboard import BaseDashboard
+from app.base_dashboard import BaseDashboard
+from app.config import get_config
+from app.figure_factory import FigureFactory
+from components.helpers import (
+    calculate_all_time_stats,
+    calculate_period_stats,
+    filter_by_time_interval,
+    load_symbol_data,
+)
 from components.layouts import standard_margins
 from components.ui import create_header, create_summary_box
-from components.widgets import create_period_selector, create_range_widgets, create_symbol_selector
-from config import AppConfig
-from data_manager import DataManager
-from figure_factory import FigureFactory
+from components.widgets import (
+    create_period_selector,
+    create_range_widgets,
+    create_symbol_selector,
+    parse_plotly_relayout_dates,
+    resolve_index_range,
+    sync_range_slider_to_period,
+)
 
 class SimplePriceDashboard(BaseDashboard):
     """Simple dashboard with one price chart for one symbol."""
@@ -23,8 +35,7 @@ class SimplePriceDashboard(BaseDashboard):
     
     def __init__(self):
         super().__init__()
-        self.config = AppConfig()
-        self.data_manager = DataManager()
+        self.config = get_config()
         self.figure_factory = FigureFactory()
         
         # Dashboard state
@@ -78,24 +89,14 @@ class SimplePriceDashboard(BaseDashboard):
     def _on_period_change(self, event):
         """Handle time period change."""
         self.current_period = event.new
-        # Reset index-based slider to match selected period and update label
         if self.current_data is not None and not self.current_data.empty:
             try:
-                period_df = self.data_manager.filter_by_time_interval(self.current_data, self.current_period)
-                if not period_df.empty:
-                    n = len(period_df)
-                    self.widgets['range_idx'].start = 0
-                    self.widgets['range_idx'].end = max(1, n - 1)
-                    self.widgets['range_idx'].value = (0, max(1, n - 1))
-                    self.widgets['range_idx'].disabled = False
-                    # Map full period indices to dates and update label immediately
-                    self._mapped_date_range = (period_df.iloc[0]['Date'], period_df.iloc[n - 1]['Date'])
-                    self.widgets['range_label'].object = f"#### Selected: {period_df.iloc[0]['Date']:%Y-%m-%d} → {period_df.iloc[n-1]['Date']:%Y-%m-%d}"
-                else:
-                    self.widgets['range_idx'].start = 0
-                    self.widgets['range_idx'].end = 1
-                    self.widgets['range_idx'].value = (0, 1)
-                    self.widgets['range_idx'].disabled = True
+                period_df = filter_by_time_interval(self.current_data, self.current_period)
+                mapped = sync_range_slider_to_period(
+                    period_df, self.widgets['range_idx'], self.widgets['range_label']
+                )
+                if mapped is not None:
+                    self._mapped_date_range = mapped
             except Exception:
                 pass
         if hasattr(self, 'chart_pane'):
@@ -104,17 +105,12 @@ class SimplePriceDashboard(BaseDashboard):
     def _on_range_idx_change(self, event):
         """Map index range to dates and update chart."""
         try:
-            df_period = self.data_manager.filter_by_time_interval(self.current_data, self.current_period)
-            if df_period is not None and not df_period.empty:
-                i_start, i_end = event.new
-                i_start = max(0, min(i_start, len(df_period) - 1))
-                i_end = max(0, min(i_end, len(df_period) - 1))
-                if i_start > i_end:
-                    i_start, i_end = i_end, i_start
-                start_date = df_period.iloc[i_start]['Date']
-                end_date = df_period.iloc[i_end]['Date']
+            df_period = filter_by_time_interval(self.current_data, self.current_period)
+            mapped = resolve_index_range(df_period, event.new)
+            if mapped is not None:
+                start_date, end_date = mapped
                 self.widgets['range_label'].object = f"#### Selected: {start_date:%Y-%m-%d} → {end_date:%Y-%m-%d}"
-                self._mapped_date_range = (start_date, end_date)
+                self._mapped_date_range = mapped
         except Exception:
             pass
         if hasattr(self, 'chart_pane'):
@@ -142,49 +138,24 @@ class SimplePriceDashboard(BaseDashboard):
             self.current_data = None
     
     def _load_data(self):
-        """Load data for the selected symbol."""
-        symbol_usdt = f"{self.current_symbol}USDT"
-        
+        """Load data for the selected symbol from the shared helpers store."""
         try:
-            # Fetch combined data (hourly + daily for comprehensive coverage)
-            df = self.data_manager.fetch_combined_data(symbol=symbol_usdt)
-            
-            if not df.empty:
-                # Filter false ATH spikes (data errors)
-                df = self.data_manager.filter_price_spikes(df, spike_threshold=4.0)
-                self.current_data = df
-            else:
-                self.current_data = None
-                
+            df = load_symbol_data(self.current_symbol)
+            self.current_data = df if not df.empty else None
         except Exception as e:
             print(f"Error loading data: {e}")
             self.current_data = None
         
-        # Initialize index range slider when data is available
         if self.current_data is not None and not self.current_data.empty:
-            date_min = self.current_data['Date'].min()
-            date_max = self.current_data['Date'].max()
-            # Default slider bounds to the selected period, not full dataset
             try:
-                period_df = self.data_manager.filter_by_time_interval(self.current_data, self.current_period)
-                if not period_df.empty:
-                    n = len(period_df)
-                    self.widgets['range_idx'].start = 0
-                    self.widgets['range_idx'].end = max(1, n - 1)
-                    self.widgets['range_idx'].value = (0, max(1, n - 1))
-                    self.widgets['range_idx'].disabled = False
-                    self._mapped_date_range = (period_df.iloc[0]['Date'], period_df.iloc[n - 1]['Date'])
-                    self.widgets['range_label'].object = f"#### Selected: {period_df.iloc[0]['Date']:%Y-%m-%d} → {period_df.iloc[n-1]['Date']:%Y-%m-%d}"
-                else:
-                    self.widgets['range_idx'].start = 0
-                    self.widgets['range_idx'].end = 1
-                    self.widgets['range_idx'].value = (0, 1)
-                    self.widgets['range_idx'].disabled = True
+                period_df = filter_by_time_interval(self.current_data, self.current_period)
+                mapped = sync_range_slider_to_period(
+                    period_df, self.widgets['range_idx'], self.widgets['range_label']
+                )
+                if mapped is not None:
+                    self._mapped_date_range = mapped
             except Exception:
-                self.widgets['range_idx'].start = 0
-                self.widgets['range_idx'].end = 1
-                self.widgets['range_idx'].value = (0, 1)
-                self.widgets['range_idx'].disabled = True
+                sync_range_slider_to_period(None, self.widgets['range_idx'], self.widgets['range_label'])
     
     def _create_price_chart(self):
         """Create the main price chart based on selected chart type."""
@@ -192,7 +163,7 @@ class SimplePriceDashboard(BaseDashboard):
             return pn.pane.Markdown("## No data available\n\nClick **Load Data** to load market data.")
         
         # Filter data by time period
-        filtered_data = self.data_manager.filter_by_time_interval(
+        filtered_data = filter_by_time_interval(
             self.current_data, 
             self.current_period
         )
@@ -252,7 +223,7 @@ class SimplePriceDashboard(BaseDashboard):
             return pn.pane.Markdown("No statistics available")
         
         # Filter data by current period
-        filtered_data = self.data_manager.filter_by_time_interval(
+        filtered_data = filter_by_time_interval(
             self.current_data, 
             self.current_period
         )
@@ -265,12 +236,12 @@ class SimplePriceDashboard(BaseDashboard):
             except Exception:
                 pass
         
-        # Get all-time statistics from data manager
-        stats = self.data_manager.calculate_all_time_stats(self.current_data)
+        # Get all-time statistics from helpers
+        stats = calculate_all_time_stats(self.current_data)
         
         # Get period statistics if filtered data is available
         if not filtered_data.empty:
-            period_stats = self.data_manager.calculate_period_stats(filtered_data)
+            period_stats = calculate_period_stats(filtered_data)
             period_high = period_stats['period_high']
             period_low = period_stats['period_low']
         else:
@@ -374,28 +345,11 @@ class SimplePriceDashboard(BaseDashboard):
                 self._relayout_watcher = None
             
             def _on_relayout(event):
-                data = event.new or {}
-                # Plotly may emit xaxis.range[0]/[1] or xaxis.range
-                start = None
-                end = None
-                if 'xaxis.range[0]' in data and 'xaxis.range[1]' in data:
-                    start = data.get('xaxis.range[0]')
-                    end = data.get('xaxis.range[1]')
-                else:
-                    rng = data.get('xaxis.range')
-                    if isinstance(rng, (list, tuple)) and len(rng) == 2:
-                        start, end = rng
-                
-                # Update mapped range/label if values parsed
-                if start and end:
-                    try:
-                        import pandas as _pd
-                        s = _pd.to_datetime(start).date()
-                        e = _pd.to_datetime(end).date()
-                        self._mapped_date_range = (s, e)
-                        self.widgets['range_label'].object = f"#### Selected: {s:%Y-%m-%d} → {e:%Y-%m-%d}"
-                    except Exception:
-                        pass
+                parsed = parse_plotly_relayout_dates(event.new or {})
+                if parsed is not None:
+                    s, e = parsed
+                    self._mapped_date_range = (s, e)
+                    self.widgets['range_label'].object = f"#### Selected: {s:%Y-%m-%d} → {e:%Y-%m-%d}"
             
             self._relayout_watcher = plotly_pane.param.watch(_on_relayout, 'relayout_data')
         except Exception:

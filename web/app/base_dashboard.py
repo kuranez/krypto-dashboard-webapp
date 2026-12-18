@@ -4,9 +4,13 @@ Abstract base class for all dashboard implementations.
 """
 
 from abc import ABC, abstractmethod
+from pathlib import Path
 from typing import Any, Dict, List
+import base64
 
 import panel as pn
+
+from app.config import get_config
 
 class BaseDashboard(ABC):
     """Abstract base class for dashboard implementations."""
@@ -59,17 +63,7 @@ class BaseDashboard(ABC):
 
     def _create_footer_row(self):
         """Create the footer row with author info and repository links."""
-        import base64
-        from pathlib import Path
-        
-        # Lazy import to avoid hard dependency if not used
-        try:
-            from config import AppConfig
-            config = AppConfig()
-            primary_color = getattr(config, 'primary_color', '#47356A')
-        except Exception:
-            primary_color = '#47356A'
-        
+        _ = get_config()
         github_logo_path = Path(__file__).resolve().parent.parent / 'assets' / 'github_logo.png'
         try:
             with open(github_logo_path, 'rb') as f:

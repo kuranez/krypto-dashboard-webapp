@@ -32,8 +32,8 @@ def create_candlestick(
         Plotly Figure object
     """
     if config is None:
-        from app.config import AppConfig
-        config = AppConfig()
+        from app.config import get_config
+        config = get_config()
     
     fig = go.Figure(data=[go.Candlestick(
         x=df['Date'],

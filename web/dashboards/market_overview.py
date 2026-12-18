@@ -3,16 +3,25 @@ Market Overview Dashboard
 Shows current price vs all-time high and price comparison for multiple cryptocurrencies.
 """
 
-from components.colors import to_rgba
 import pandas as pd
 import panel as pn
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 
-from base_dashboard import BaseDashboard
+from app.base_dashboard import BaseDashboard
+from app.config import get_config
+from components.colors import to_rgba
 from components.explanations import market_coupling_explanation
+from components.helpers import (
+    calculate_ath,
+    calculate_change,
+    calculate_change_percent,
+    calculate_range_stats,
+    get_data_manager,
+    load_market_data,
+)
 from components.layouts import plotly_legend_config, standard_margins
-from config import AppConfig
-from data_manager import DataManager
+from components.ui import create_header, create_summary_box
 
 class MarketOverviewDashboard(BaseDashboard):
     """Market overview dashboard for multiple cryptocurrencies."""
@@ -24,12 +33,11 @@ class MarketOverviewDashboard(BaseDashboard):
     
     def __init__(self):
         super().__init__()
-        self.config = AppConfig()
-        self.data_manager = DataManager()
+        self.config = get_config()
+        self.data_manager = get_data_manager()
         
         # Specific symbols for market overview
         self.symbols = ['BTC', 'ETH', 'BNB', 'SOL']
-        self.symbols_usdt = [f"{s}USDT" for s in self.symbols]
         
         # Data storage
         self.all_data = {}
@@ -58,7 +66,7 @@ class MarketOverviewDashboard(BaseDashboard):
             self._update_display()
     
     def _load_data(self):
-        """Load data for all symbols."""
+        """Load data for all symbols from shared helpers store in a single pass."""
         self.all_data = {}
         self.ath_dict = {}
         self.current_price_dict = {}
@@ -70,97 +78,50 @@ class MarketOverviewDashboard(BaseDashboard):
         self.low_90d_dict = {}
         self.high_365d_dict = {}
         self.low_365d_dict = {}
-        
+
         try:
-            # First, load BTC data as reference
-            df_btc = self.data_manager.fetch_combined_data('BTCUSDT')
-            if not df_btc.empty:
-                # Filter false ATH spikes (data errors)
-                df_btc = self.data_manager.filter_price_spikes(df_btc, spike_threshold=4.0)
-                df_btc = df_btc.reset_index(drop=True)  # Reset index after filtering
-                df_btc['Symbol'] = 'BTC'
-                self.all_data['BTC'] = df_btc
-                self.ath_dict['BTC'] = df_btc['High'].max()
-                self.current_price_dict['BTC'] = df_btc['Close'].iloc[-1]
-                self.correlation_dict['BTC'] = 1.0  # BTC vs BTC = 1.0
-                self.beta_dict['BTC'] = 1.0  # BTC vs BTC = 1.0
-                self.correlation_series['BTC'] = pd.Series([1.0] * len(df_btc), index=df_btc.index)
-                self.beta_series['BTC'] = pd.Series([1.0] * len(df_btc), index=df_btc.index)
-                
-                # Calculate 90-day and 1-year high/low
-                cutoff_90d = df_btc['Date'].max() - pd.Timedelta(days=90)
-                cutoff_365d = df_btc['Date'].max() - pd.Timedelta(days=365)
-                df_90d = df_btc[df_btc['Date'] >= cutoff_90d]
-                df_365d = df_btc[df_btc['Date'] >= cutoff_365d]
-                
-                self.high_90d_dict['BTC'] = df_90d['High'].max() if not df_90d.empty else 0
-                self.low_90d_dict['BTC'] = df_90d['Low'].min() if not df_90d.empty else 0
-                self.high_365d_dict['BTC'] = df_365d['High'].max() if not df_365d.empty else 0
-                self.low_365d_dict['BTC'] = df_365d['Low'].min() if not df_365d.empty else 0
-            
-            # Load other symbols and calculate correlation/beta vs BTC
-            for symbol, symbol_usdt in zip(self.symbols, self.symbols_usdt):
-                if symbol == 'BTC':  # Already loaded
+            loaded = load_market_data(self.symbols)
+            df_btc = loaded.get('BTC', pd.DataFrame())
+
+            for symbol in self.symbols:
+                df = loaded.get(symbol)
+                if df is None or df.empty:
                     continue
-                    
-                # Fetch combined data (hourly + daily + weekly for comprehensive coverage)
-                df = self.data_manager.fetch_combined_data(symbol_usdt)
-                
-                if not df.empty:
-                    # Filter false ATH spikes (data errors)
-                    df = self.data_manager.filter_price_spikes(df, spike_threshold=4.0)
-                    df = df.reset_index(drop=True)  # Reset index after filtering
-                    # Add symbol column
-                    df['Symbol'] = symbol
-                    self.all_data[symbol] = df
-                    
-                    # Calculate ATH and current price
-                    self.ath_dict[symbol] = df['High'].max()
-                    self.current_price_dict[symbol] = df['Close'].iloc[-1]
-                    
-                    # Calculate 90-day and 1-year high/low
-                    cutoff_90d = df['Date'].max() - pd.Timedelta(days=90)
-                    cutoff_365d = df['Date'].max() - pd.Timedelta(days=365)
-                    df_90d = df[df['Date'] >= cutoff_90d]
-                    df_365d = df[df['Date'] >= cutoff_365d]
-                    
-                    self.high_90d_dict[symbol] = df_90d['High'].max() if not df_90d.empty else 0
-                    self.low_90d_dict[symbol] = df_90d['Low'].min() if not df_90d.empty else 0
-                    self.high_365d_dict[symbol] = df_365d['High'].max() if not df_365d.empty else 0
-                    self.low_365d_dict[symbol] = df_365d['Low'].min() if not df_365d.empty else 0
-                    
-                    # Calculate full historical rolling correlation and beta vs BTC
-                    if not df_btc.empty:
-                        # Calculate historical rolling metrics (30-day window)
-                        corr_series = self.data_manager.calculate_rolling_correlation(df, df_btc, window=30)
-                        beta_series = self.data_manager.calculate_beta_coefficient(df, df_btc, window=30)
-                        
-                        self.correlation_series[symbol] = corr_series
-                        self.beta_series[symbol] = beta_series
-                        
-                        # Get latest values
-                        correlation, beta = self.data_manager.get_latest_correlation_beta(df, df_btc, window=30)
-                        self.correlation_dict[symbol] = correlation
-                        self.beta_dict[symbol] = beta
-                    else:
-                        self.correlation_dict[symbol] = 0.0
-                        self.beta_dict[symbol] = 0.0
-                        self.correlation_series[symbol] = pd.Series(dtype=float)
-                        self.beta_series[symbol] = pd.Series(dtype=float)
-                    
+
+                self.all_data[symbol] = df
+                self.ath_dict[symbol] = calculate_ath(df)
+                self.current_price_dict[symbol] = float(df['Close'].iloc[-1])
+
+                range_90d = calculate_range_stats(df, 90)
+                range_365d = calculate_range_stats(df, 365)
+                self.high_90d_dict[symbol] = range_90d['high']
+                self.low_90d_dict[symbol] = range_90d['low']
+                self.high_365d_dict[symbol] = range_365d['high']
+                self.low_365d_dict[symbol] = range_365d['low']
+
+                if symbol == 'BTC':
+                    self.correlation_dict[symbol] = 1.0
+                    self.beta_dict[symbol] = 1.0
+                    self.correlation_series[symbol] = pd.Series([1.0] * len(df), index=df.index)
+                    self.beta_series[symbol] = pd.Series([1.0] * len(df), index=df.index)
+                elif not df_btc.empty:
+                    self.correlation_series[symbol] = self.data_manager.calculate_rolling_correlation(df, df_btc, window=30)
+                    self.beta_series[symbol] = self.data_manager.calculate_beta_coefficient(df, df_btc, window=30)
+                    correlation, beta = self.data_manager.get_latest_correlation_beta(df, df_btc, window=30)
+                    self.correlation_dict[symbol] = correlation
+                    self.beta_dict[symbol] = beta
+                else:
+                    self.correlation_dict[symbol] = 0.0
+                    self.beta_dict[symbol] = 0.0
+                    self.correlation_series[symbol] = pd.Series(dtype=float)
+                    self.beta_series[symbol] = pd.Series(dtype=float)
         except Exception as e:
             print(f"Error loading data: {e}")
-    
-    def _convert_color(self, color_name, opacity=1.0):
-        """Convert a color name to rgba format using shared utility."""
-        return to_rgba(color_name, opacity)
-    
+
     def _create_combined_plot(self):
         """Create combined plot with price comparison, current vs ATH, and rolling correlation."""
         if not self.all_data:
             return pn.pane.Markdown("## No data available\n\nClick **Load Data** to load market data.")
-        
-        from plotly.subplots import make_subplots
         
         # Create subplots: 2 rows, 2 columns
         # Row 1: Price comparison (left) and Current vs ATH (right)
@@ -243,9 +204,9 @@ class MarketOverviewDashboard(BaseDashboard):
                 mode='lines',
                 name=f'<b>{symbol}</b> - <b>Current: <span style="color:rgba(26,188,156,1.0)">${current_price:,.2f}</span></b> | <b>ATH: <span style="color:rgba(231,76,60,1.0)">${ath:,.2f}</span></b>',
                 legendgroup=symbol,
-                line=dict(color=self._convert_color(color_a, 0.8)),
+                line=dict(color=to_rgba(color_a, 0.8)),
                 fill='tozeroy',
-                fillcolor=self._convert_color(color_b, 0.6),
+                fillcolor=to_rgba(color_b, 0.6),
                 customdata=customdata,
                 hovertemplate=hover_template,
                 showlegend=True
@@ -266,13 +227,13 @@ class MarketOverviewDashboard(BaseDashboard):
             high_365d = self.high_365d_dict.get(symbol, 0)
             low_365d = self.low_365d_dict.get(symbol, 0)
             
-            # Calculate deltas
-            delta_90d = high_90d - low_90d
-            delta_90d_pct = (delta_90d / low_90d * 100) if low_90d > 0 else 0
-            delta_365d = high_365d - low_365d
-            delta_365d_pct = (delta_365d / low_365d * 100) if low_365d > 0 else 0
-            delta_ath = current - ath
-            delta_ath_pct = (delta_ath / ath * 100) if ath > 0 else 0
+            # Calculate deltas via shared helpers
+            delta_90d = calculate_change(high_90d, low_90d) or 0
+            delta_90d_pct = calculate_change_percent(high_90d, low_90d) or 0
+            delta_365d = calculate_change(high_365d, low_365d) or 0
+            delta_365d_pct = calculate_change_percent(high_365d, low_365d) or 0
+            delta_ath = calculate_change(current, ath) or 0
+            delta_ath_pct = calculate_change_percent(current, ath) or 0
             
             # ATH bar (hidden from legend)
             fig.add_trace(go.Bar(
@@ -280,7 +241,7 @@ class MarketOverviewDashboard(BaseDashboard):
                 y=[symbol],
                 x=[ath],
                 legendgroup=symbol,
-                marker_color=self._convert_color(color_b, 0.6),
+                marker_color=to_rgba(color_b, 0.6),
                 orientation='h',
                 hovertemplate=(
                     f'<b>{symbol}</b> - <i>All-Time-High</i><br><br>'
@@ -306,7 +267,7 @@ class MarketOverviewDashboard(BaseDashboard):
                 y=[symbol],
                 x=[current],
                 legendgroup=symbol,
-                marker_color=self._convert_color(color_a, 0.8),
+                marker_color=to_rgba(color_a, 0.8),
                 orientation='h',
                 hovertemplate=(
                     f'<b>{symbol}</b> - <i>Current Price</i><br><br>'
@@ -402,7 +363,7 @@ class MarketOverviewDashboard(BaseDashboard):
                     mode='lines', # line plot
                     name=f'{symbol} Correlation', # legend name
                     legendgroup=symbol, # group by symbol
-                    line=dict(color=self._convert_color(color_a, 0.9), width=2),
+                    line=dict(color=to_rgba(color_a, 0.9), width=2),
                     hovertemplate=f'<b>{symbol}</b><br>Date: <b>%{{x}}</b><br>Correlation: <b>%{{y:.3f}}</b><extra></extra>',
                     showlegend=False
                 ), row=2, col=1)
@@ -518,17 +479,10 @@ class MarketOverviewDashboard(BaseDashboard):
         """Create and return the dashboard layout."""
         
         # Header
-        header = pn.pane.Markdown(
-            f"## {self.display_name}",
-            styles={
-                'font-size': '24px', 
-                'color': self.config.primary_color,
-                'text-align': 'center'
-            }
-        )
+        header = create_header(self.display_name, self.config.primary_color)
         
         # Quick summary box
-        summary_box = pn.pane.Markdown(
+        summary_box = create_summary_box(
             """
             **Quick Overview:** <br>
             <br>
@@ -538,16 +492,8 @@ class MarketOverviewDashboard(BaseDashboard):
             <br>
             *See bottom of page for detailed explanations.*
             """,
-            styles={
-                'font-size': '16px',
-                'background-color': self.config.light_gray_color,
-                'color': self.config.secondary_text_color,
-                'padding': '12px',
-                'border-radius': '5px',
-                'border-left': f'4px solid {self.config.primary_color}',
-                'margin': '6px 0'
-            },
-            sizing_mode='stretch_width'
+            self.config.primary_color,
+            self.config,
         )
         
         # Explanation text for correlation and beta
