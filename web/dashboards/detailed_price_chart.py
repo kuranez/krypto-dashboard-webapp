@@ -19,7 +19,6 @@ from components.helpers import (
     get_indicator_values,
     load_symbol_data,
 )
-from components.layouts import plotly_legend_config, standard_margins
 from components.ui import create_header, create_summary_box
 from components.widgets import (
     create_period_selector,
@@ -156,19 +155,15 @@ class DetailedPriceDashboard(BaseDashboard):
                 pass
         if filtered_data.empty:
             return pn.pane.Markdown("## No data available\n\nNo data found for the selected time period.")
-        legend_config = plotly_legend_config("<b>Select/deselect indicator by clicking on the text</b>")
-        legend_config['bordercolor'] = self.config.primary_color
-        legend_config.update(yanchor="bottom", y=1.11, font=dict(size=14))
+        
         fig = self.figure_factory.create_detailed_price_figure(
             df=filtered_data,
             symbol=self.current_symbol,
             period=self.current_period,
             mapped_range=getattr(self, '_mapped_date_range', None),
-            legend_config=legend_config,
-            margins=standard_margins(210, 90)
         )
-        fig.update_layout(height=1050)
-        return pn.pane.Plotly(fig, height=1050, sizing_mode='stretch_width', config={'responsive': True})
+        chart_height = fig.layout.height or 1050
+        return pn.pane.Plotly(fig, height=chart_height, sizing_mode='stretch_width', config={'responsive': True})
 
     def _create_info_panel(self):
         if self.current_data is None or self.current_data.empty:

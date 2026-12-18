@@ -6,6 +6,7 @@ Creates comprehensive price charts with technical indicators and volume.
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from components.colors import to_rgba
+from components.layouts import plotly_legend_config, standard_margins
 import pandas as pd
 from typing import Optional, Dict, Tuple, TYPE_CHECKING
 
@@ -75,7 +76,8 @@ def create_detailed_price_figure(
     mapped_range: Optional[Tuple[pd.Timestamp, pd.Timestamp]] = None,
     legend_config: Optional[Dict] = None,
     margins: Optional[Dict] = None,
-    config: Optional['AppConfig'] = None
+    config: Optional['AppConfig'] = None,
+    height: int = 1050,
 ) -> go.Figure:
     """
     Create the detailed price + indicators + volume figure used in the detailed dashboard.
@@ -85,9 +87,10 @@ def create_detailed_price_figure(
         symbol: Cryptocurrency symbol (e.g., 'BTC', 'ETH')
         period: Time period string (e.g., '1Y', '3M')
         mapped_range: Optional tuple of (start_date, end_date) for x-axis range
-        legend_config: Optional dict for legend configuration
+        legend_config: Optional dict for legend configuration (builds standardized default if omitted)
         margins: Optional dict of margins (l, r, t, b)
-        config: Optional AppConfig instance (creates new if not provided)
+        config: Optional AppConfig instance (uses shared singleton if omitted)
+        height: Figure height in pixels
     
     Returns:
         Plotly Figure object with subplots for price+indicators and volume
@@ -124,11 +127,15 @@ def create_detailed_price_figure(
         subplot_titles=(f'{symbol} Price Chart ({period})', 'Trading Volume')
     )
 
-    # Style subplot titles (if any annotations exist)
+    # Style subplot titles with clean separation between top title and legend
     annotations = getattr(fig.layout, 'annotations', None)
     if annotations:
-        for annotation in annotations:
-            annotation.update(font=dict(size=18, color=config.primary_text_color), y=annotation.y + 0.04)
+        for idx, annotation in enumerate(annotations):
+            y_offset = 0.015 if idx == 0 else 0.03
+            annotation.update(
+                font=dict(size=18, color=config.primary_text_color),
+                y=annotation.y + y_offset,
+            )
 
     # Price traces
     fig.add_trace(go.Scatter(
@@ -187,19 +194,33 @@ def create_detailed_price_figure(
         hovertemplate='Volume: <b>%{y:,.0f}</b><extra></extra>'
     ), row=2, col=1)
 
+    # Build legend and margins with safe spacing above subplot title
+    if legend_config is None:
+        legend = plotly_legend_config(
+            "<b>Select/deselect indicator by clicking on the text</b>",
+            config,
+        )
+        legend['bordercolor'] = config.primary_color
+        legend.update(yanchor="bottom", y=1.09, font=dict(size=14))
+    else:
+        legend = dict(legend_config)
+
+    resolved_margins = dict(margins) if margins is not None else standard_margins(190, 90)
+
     # Layout configuration
     fig.update_layout(
         template=config.get_plotly_template(),
         hovermode='x unified',
         hoverlabel=dict(font_size=14),
         showlegend=True,
-        legend=legend_config or {},
+        legend=legend,
         xaxis2_title="Date",
         yaxis_title="Price (USD)",
         yaxis2_title="Volume",
         xaxis_rangeslider_visible=False,
         autosize=True,
-        margin=margins or dict(l=50, r=50, t=50, b=50)
+        height=height,
+        margin=resolved_margins,
     )
 
     if mapped_range:

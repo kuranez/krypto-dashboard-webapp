@@ -58,9 +58,10 @@ class FigureFactory:
         period: str,
         mapped_range: Optional[Tuple[pd.Timestamp, pd.Timestamp]] = None,
         legend_config: Optional[Dict] = None,
-        margins: Optional[Dict] = None
+        margins: Optional[Dict] = None,
+        height: int = 1050,
     ) -> go.Figure:
         """Create the detailed price + indicators + volume figure used in the detailed dashboard."""
         return _create_detailed_price_figure(
-            df, symbol, period, mapped_range, legend_config, margins, self.config
+            df, symbol, period, mapped_range, legend_config, margins, self.config, height
         )
