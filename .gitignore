@@ -67,3 +67,8 @@ Thumbs.db
 
 docs/developer-notes.md
 docs/diagrams
+
+web/dashboards/__pycache__
+web/components/__pycache__
+web/app/__pycache__
+web/figures/__pycache__
