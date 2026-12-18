@@ -83,14 +83,6 @@ class BaseDashboard(ABC):
         <b>Created by <a href="https://github.com/kuranez/" style="color: white; text-decoration: none;">kuranez</a> | Version 2.5</b><br>
         <b><a href="https://github.com/kuranez/krypto-dashboard-webapp" style="color: white; text-decoration: none;">🌐 Web Version</a> | 
         <a href="https://github.com/kuranez/krypto-dashboard" style="color: white; text-decoration: none;">📙 Jupyter Notebook Version</a></b>
-        <br><br>
-        <b>Support the project with a donation:</b><br>
-        <hr style="border-color: white;">
-        <b>BTC</b> bc1qvh86xt0zr7g2lsqjdez4rk3s5ncpmt7urhugr8 <b>|</b> 
-        <b>ETH</b> 0xb4a0a7f883959c33b2b5dfd1722b6098ee9fa447 <b>|</b> 
-        <b>BNB</b> 0xb4a0a7f883959c33b2b5dfd1722b6098ee9fa447 <br>
-        <b>SOL</b> 9GCKataSxeHPhpKssHiVq1TNW8N32bNwVJJ7hy12EA9T <b>|</b> 
-        <b>Polygon</b> 0xb4a0a7f883959c33b2b5dfd1722b6098ee9fa447
         </div>
         """
         return pn.pane.Markdown(footer_text, sizing_mode='stretch_width', styles={'width': '100%'})
