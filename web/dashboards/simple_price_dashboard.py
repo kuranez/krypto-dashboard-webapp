@@ -215,7 +215,8 @@ class SimplePriceDashboard(BaseDashboard):
                 margins=standard_margins(140, 180)
             )
         
-        return pn.pane.Plotly(fig, sizing_mode='stretch_both')
+        fig.update_layout(height=550)
+        return pn.pane.Plotly(fig, height=550, sizing_mode='stretch_width')
     
     def _create_info_panel(self):
         """Create an information panel with current stats."""
@@ -304,7 +305,7 @@ class SimplePriceDashboard(BaseDashboard):
         )
         
         # Create reactive panes that can be updated
-        self.chart_pane = pn.Column(sizing_mode='stretch_both', min_height=500)
+        self.chart_pane = pn.Column(sizing_mode='stretch_width', min_height=550)
         self.info_pane = pn.Column(width=280, max_width=280, sizing_mode='fixed', styles={'padding': '12px', 'background-color': self.config.light_gray_color, 'color': self.config.secondary_text_color})
 
         # Initialize with current data

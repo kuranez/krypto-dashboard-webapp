@@ -71,12 +71,15 @@ class BaseDashboard(ABC):
         except Exception:
             logo_data = ''
         
-        footer_text = f"""
-        <div style="text-align: center; background-color: #008080; color: white; padding: 20px; border-radius: 4px;">
-        <a href="https://github.com/kuranez/" target="_blank"><img src="data:image/png;base64,{logo_data}" alt="GitHub" width="32"></a><br>
-        <b>Created by <a href="https://github.com/kuranez/" style="color: white; text-decoration: none;">kuranez</a> | Version 2.5</b><br>
-        <b><a href="https://github.com/kuranez/krypto-dashboard-webapp" style="color: white; text-decoration: none;">🌐 Web Version</a> | 
-        <a href="https://github.com/kuranez/krypto-dashboard" style="color: white; text-decoration: none;">📙 Jupyter Notebook Version</a></b>
-        </div>
-        """
-        return pn.pane.Markdown(footer_text, sizing_mode='stretch_width', styles={'width': '100%'})
+        footer_html = (
+            '<div style="text-align: center; background-color: #008080; color: white; '
+            'padding: 20px 20px 28px 20px; border-radius: 4px; line-height: 1.6;">'
+            f'<a href="https://github.com/kuranez/" target="_blank">'
+            f'<img src="data:image/png;base64,{logo_data}" alt="GitHub" width="32"></a><br>'
+            '<b>Created by <a href="https://github.com/kuranez/" style="color: white; text-decoration: none;">kuranez</a> | Version 2.5</b><br>'
+            '<b><a href="https://github.com/kuranez/krypto-dashboard-webapp" style="color: white; text-decoration: none;">🌐 Web Version</a> | '
+            '<a href="https://github.com/kuranez/krypto-dashboard" style="color: white; text-decoration: none;">📙 Jupyter Notebook Version</a></b>'
+            '<div style="height: 10px;"></div>'
+            '</div>'
+        )
+        return pn.pane.HTML(footer_html, sizing_mode='stretch_width', margin=(8, 0, 16, 0))

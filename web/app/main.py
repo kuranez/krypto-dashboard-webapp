@@ -97,7 +97,7 @@ class DashboardApp(param.Parameterized):
                 "## Welcome to Crypto Dashboard\nSelect a dashboard from the menu above.",
                 margin=(20, 20),
             ),
-            sizing_mode='stretch_both'
+            sizing_mode='stretch_width'
         )
     
     def _on_dashboard_change(self, event):

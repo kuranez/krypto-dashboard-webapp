@@ -28,7 +28,7 @@ class MarketOverviewDashboard(BaseDashboard):
     
     display_name = "Market Overview"
     description = "Market overview with current vs ATH and price comparison"
-    version = "2.6"
+    version = "3.0"
     author = "kuranez"
     
     def __init__(self):
@@ -380,14 +380,21 @@ class MarketOverviewDashboard(BaseDashboard):
         cutoff_date = df_btc['Date'].max() - pd.Timedelta(days=90) if not df_btc.empty else pd.Timestamp.now()
         date_max = df_btc['Date'].max() if not df_btc.empty else pd.Timestamp.now()
         
+        legend = plotly_legend_config("<b>Select/deselect symbol by clicking on the text</b>")
+        legend.update(
+            yanchor="bottom",
+            y=1.07,
+            font=dict(size=14),
+        )
+
         fig.update_layout(
             barmode='overlay',
             template=self.config.get_plotly_template(),
             showlegend=True,
             hoverlabel=dict(font_size=14),
-            legend=plotly_legend_config("<b>Select/deselect symbol by clicking on the text</b>"),
+            legend=legend,
             autosize=True,
-            margin=standard_margins(140, 160),
+            margin=standard_margins(190, 100),
             shapes=[
             # Green zone - Strong coupling
             dict(
@@ -432,11 +439,12 @@ class MarketOverviewDashboard(BaseDashboard):
         # Get existing annotations (subplot titles) and append zone labels
         current_annotations = list(fig.layout.annotations)
         
-        # Style the subplot titles (first 3 annotations) and move them up
+        # Style the subplot titles (first 3 annotations) with clear separation from the legend
         for i in range(min(3, len(current_annotations))):
+            y_offset = 0.015 if i < 2 else 0.03
             current_annotations[i].update(
                 font=dict(size=18, color=self.config.primary_text_color, family='Arial, sans-serif'),
-                y=current_annotations[i].y + 0.04  # Move titles up
+                y=current_annotations[i].y + y_offset
             )
         
         # Add zone label annotations
@@ -473,7 +481,8 @@ class MarketOverviewDashboard(BaseDashboard):
         # Update layout with combined annotations
         fig.update_layout(annotations=current_annotations + zone_labels)
         
-        return pn.pane.Plotly(fig, sizing_mode='stretch_both')
+        fig.update_layout(height=1150)
+        return pn.pane.Plotly(fig, height=1150, sizing_mode='stretch_width')
     
     def create_dashboard(self) -> pn.Column:
         """Create and return the dashboard layout."""
@@ -500,7 +509,7 @@ class MarketOverviewDashboard(BaseDashboard):
         explanation_combined = market_coupling_explanation()
         
         # Create reactive pane for combined plot
-        self.plot_pane = pn.Column(sizing_mode='stretch_both', min_height=1200)
+        self.plot_pane = pn.Column(sizing_mode='stretch_width', min_height=1150)
         
         # Initialize with current data
         self._update_display()
