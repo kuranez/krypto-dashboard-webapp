@@ -37,6 +37,8 @@ def technical_analysis_guide() -> pn.pane.Markdown:
       - Long periods (2Y+): Monthly volume
     
     *Use these indicators together to make informed trading decisions. Always do your own research.*
+
+    &nbsp;
     """
     return pn.pane.Markdown(
         text,
@@ -44,9 +46,10 @@ def technical_analysis_guide() -> pn.pane.Markdown:
             'font-size': '16px',
             'background-color': '#47356A',
             'color': 'white',
-            'padding': '20px',
+            'padding': '20px 20px 28px 20px',
             'border-radius': '4px',
-            'margin-top': '10px'
+            'margin-top': '10px',
+            'margin-bottom': '10px'
         },
         sizing_mode='stretch_width'
     )
@@ -84,6 +87,8 @@ def market_coupling_explanation() -> pn.pane.Markdown:
     - **Beta < 0**: Moves opposite to BTC
     
     *Example: A beta of 1.5 means the asset moves 50% more than BTC in the same direction*
+
+    &nbsp;
     """
     return pn.pane.Markdown(
         text,
@@ -91,9 +96,10 @@ def market_coupling_explanation() -> pn.pane.Markdown:
             'font-size': '16px',
             'background-color': '#47356A',
             'color': 'white',
-            'padding': '20px',
+            'padding': '20px 20px 28px 20px',
             'border-radius': '5px',
-            'margin-top': '10px'
+            'margin-top': '10px',
+            'margin-bottom': '10px'
         },
         sizing_mode='stretch_width'
     )

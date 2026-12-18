@@ -32,8 +32,8 @@ def create_volume_only(
         Plotly Figure object
     """
     if config is None:
-        from app.config import AppConfig
-        config = AppConfig()
+        from app.config import get_config
+        config = get_config()
     
     # Use red/green colors for volume bars based on price movement if 'Open' and 'Close' columns are present.
     if 'Open' in df.columns and 'Close' in df.columns:

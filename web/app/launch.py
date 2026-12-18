@@ -7,17 +7,15 @@ For production deployment, use: panel serve main.py --prefix /krypto-dashboard
 import sys
 from pathlib import Path
 
-# Add the current app directory and the web root to Python path safely
-current_dir = Path(__file__).parent
-web_root = current_dir.parent
-for p in (str(current_dir), str(web_root)):
-    if p not in sys.path:
-        sys.path.append(p)
+# Add the web root to Python path so `app`, `components`, and `figures` resolve uniformly
+web_root = Path(__file__).resolve().parent.parent
+if str(web_root) not in sys.path:
+    sys.path.insert(0, str(web_root))
 
 def main():
     """Launch the dashboard application for local development."""
     try:
-        from main import app
+        from app.main import app
         
         print("🚀 Starting Cryptocurrency Dashboard (Development mode)...")
         print("📊 Dashboard will open in your default browser")

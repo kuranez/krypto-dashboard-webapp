@@ -6,6 +6,7 @@ Creates comprehensive price charts with technical indicators and volume.
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from components.colors import to_rgba
+from components.layouts import plotly_legend_config, standard_margins
 import pandas as pd
 from typing import Optional, Dict, Tuple, TYPE_CHECKING
 
@@ -14,17 +15,12 @@ if TYPE_CHECKING:
 
 
 def _ensure_indicators(df: pd.DataFrame) -> pd.DataFrame:
-    """Add required technical indicators if missing."""
-    df = df.copy()
-    if 'SMA_50' not in df.columns:
-        df['SMA_50'] = df['Close'].rolling(window=50).mean()
-    if 'SMA_200' not in df.columns:
-        df['SMA_200'] = df['Close'].rolling(window=200).mean()
-    if 'EMA_50' not in df.columns:
-        df['EMA_50'] = df['Close'].ewm(span=50, adjust=False).mean()
-    if 'EMA_200' not in df.columns:
-        df['EMA_200'] = df['Close'].ewm(span=200, adjust=False).mean()
-    return df
+    """Add required technical indicators if missing using shared DataManager helper."""
+    required = {'SMA_50', 'SMA_200', 'EMA_50', 'EMA_200'}
+    if required.issubset(df.columns):
+        return df
+    from app.data_manager import DataManager
+    return DataManager.compute_technical_indicators(df)
 
 
 def _get_resample_period(
@@ -36,16 +32,16 @@ def _get_resample_period(
     based on the selected time period or date range.
     """
     if date_range:
-        days = (date_range[1] - date_range[0]).days
+        days = (pd.Timestamp(date_range[1]) - pd.Timestamp(date_range[0])).days
         if days <= 90:  # Up to ~3 months
             return 'D'
         elif days <= 730:  # Up to 2 years
             return 'W'
         else:
-            return 'M'
+            return 'ME'
 
     if period in ['2Y', '3Y', '5Y', 'All_Time']:
-        return 'M'  # Month
+        return 'ME'  # Month end
     elif period in ['3M', '6M', '1Y']:
         return 'W'  # Week
     else:
@@ -80,7 +76,8 @@ def create_detailed_price_figure(
     mapped_range: Optional[Tuple[pd.Timestamp, pd.Timestamp]] = None,
     legend_config: Optional[Dict] = None,
     margins: Optional[Dict] = None,
-    config: Optional['AppConfig'] = None
+    config: Optional['AppConfig'] = None,
+    height: int = 1050,
 ) -> go.Figure:
     """
     Create the detailed price + indicators + volume figure used in the detailed dashboard.
@@ -90,16 +87,17 @@ def create_detailed_price_figure(
         symbol: Cryptocurrency symbol (e.g., 'BTC', 'ETH')
         period: Time period string (e.g., '1Y', '3M')
         mapped_range: Optional tuple of (start_date, end_date) for x-axis range
-        legend_config: Optional dict for legend configuration
+        legend_config: Optional dict for legend configuration (builds standardized default if omitted)
         margins: Optional dict of margins (l, r, t, b)
-        config: Optional AppConfig instance (creates new if not provided)
+        config: Optional AppConfig instance (uses shared singleton if omitted)
+        height: Figure height in pixels
     
     Returns:
         Plotly Figure object with subplots for price+indicators and volume
     """
     if config is None:
-        from app.config import AppConfig
-        config = AppConfig()
+        from app.config import get_config
+        config = get_config()
 
     if df.empty:
         fig = go.Figure()
@@ -129,11 +127,15 @@ def create_detailed_price_figure(
         subplot_titles=(f'{symbol} Price Chart ({period})', 'Trading Volume')
     )
 
-    # Style subplot titles (if any annotations exist)
+    # Style subplot titles with clean separation between top title and legend
     annotations = getattr(fig.layout, 'annotations', None)
     if annotations:
-        for annotation in annotations:
-            annotation.update(font=dict(size=18, color=config.primary_text_color), y=annotation.y + 0.04)
+        for idx, annotation in enumerate(annotations):
+            y_offset = 0.015 if idx == 0 else 0.03
+            annotation.update(
+                font=dict(size=18, color=config.primary_text_color),
+                y=annotation.y + y_offset,
+            )
 
     # Price traces
     fig.add_trace(go.Scatter(
@@ -192,19 +194,33 @@ def create_detailed_price_figure(
         hovertemplate='Volume: <b>%{y:,.0f}</b><extra></extra>'
     ), row=2, col=1)
 
+    # Build legend and margins with safe spacing above subplot title
+    if legend_config is None:
+        legend = plotly_legend_config(
+            "<b>Select/deselect indicator by clicking on the text</b>",
+            config,
+        )
+        legend['bordercolor'] = config.primary_color
+        legend.update(yanchor="bottom", y=1.09, font=dict(size=14))
+    else:
+        legend = dict(legend_config)
+
+    resolved_margins = dict(margins) if margins is not None else standard_margins(190, 90)
+
     # Layout configuration
     fig.update_layout(
         template=config.get_plotly_template(),
         hovermode='x unified',
         hoverlabel=dict(font_size=14),
         showlegend=True,
-        legend=legend_config or {},
+        legend=legend,
         xaxis2_title="Date",
         yaxis_title="Price (USD)",
         yaxis2_title="Volume",
         xaxis_rangeslider_visible=False,
         autosize=True,
-        margin=margins or dict(l=50, r=50, t=50, b=50)
+        height=height,
+        margin=resolved_margins,
     )
 
     if mapped_range:

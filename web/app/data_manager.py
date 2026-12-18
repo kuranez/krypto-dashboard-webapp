@@ -12,13 +12,13 @@ import panel as pn
 import requests
 from dotenv import load_dotenv
 
-from config import AppConfig
+from app.config import get_config
 
 class DataManager:
     """Manages data fetching and caching for cryptocurrency data."""
     
     def __init__(self):
-        self.config = AppConfig()
+        self.config = get_config()
         self._setup_api()
         
     def _setup_api(self):
@@ -39,6 +39,7 @@ class DataManager:
         self.base_url = 'https://api.binance.us/api/v3'
         self.klines_url = f'{self.base_url}/klines'
         self.price_url = f'{self.base_url}/ticker/price'
+        self.ticker_24h_url = f'{self.base_url}/ticker/24hr'
     
     @pn.cache
     def fetch_historical_data(self, 
@@ -227,27 +228,38 @@ class DataManager:
             print(f"Error fetching combined data for {symbol}: {e}")
             return pd.DataFrame()
     
-    def add_technical_indicators(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Add technical indicators (SMAs and EMAs) to the DataFrame.
-        
-        This is the single source of truth for all moving average calculations.
-        """
+    @pn.cache(ttl=300)
+    def fetch_24h_tickers(self) -> Dict[str, dict]:
+        """Fetch 24h ticker statistics for all trading pairs in one request."""
+        try:
+            response = requests.get(
+                self.ticker_24h_url,
+                timeout=self.config.api_config['timeout']
+            )
+            if response.status_code == 200:
+                return {t['symbol']: t for t in response.json() if 'symbol' in t}
+            print(f"Error fetching 24h tickers: {response.status_code}")
+            return {}
+        except Exception as e:
+            print(f"Error fetching 24h tickers: {e}")
+            return {}
+
+    @staticmethod
+    def compute_technical_indicators(df: pd.DataFrame) -> pd.DataFrame:
+        """Compute SMAs and EMAs (single source of truth for moving averages)."""
         if df.empty:
             return df
-            
+
         df = df.copy()
-        # Simple Moving Averages
         df['SMA_50'] = df['Close'].rolling(window=50).mean()
         df['SMA_200'] = df['Close'].rolling(window=200).mean()
-        # Exponential Moving Averages
         df['EMA_50'] = df['Close'].ewm(span=50, adjust=False).mean()
         df['EMA_200'] = df['Close'].ewm(span=200, adjust=False).mean()
-        
         return df
-    
-    def add_moving_averages(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Deprecated: Use add_technical_indicators() instead."""
-        return self.add_technical_indicators(df)
+
+    def add_technical_indicators(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Add technical indicators (SMAs and EMAs) to the DataFrame."""
+        return self.compute_technical_indicators(df)
     
     def filter_price_spikes(self, df: pd.DataFrame, spike_threshold: float = 3.0) -> pd.DataFrame:
         """Filter false ATH spikes using statistical anomaly detection.
@@ -344,133 +356,6 @@ class DataManager:
         
         cutoff_date = datetime.now() - timedelta(days=days)
         return df[df['Date'] >= cutoff_date].copy()
-    
-    def _calculate_price_change(self, df: pd.DataFrame, start_idx: int = -2, end_idx: int = -1) -> float:
-        """Calculate percentage price change between two indices.
-        
-        Args:
-            df: DataFrame with Close prices
-            start_idx: Starting index (default -2 for 24h change)
-            end_idx: Ending index (default -1 for latest)
-        """
-        if len(df) < abs(start_idx) + 1:
-            return 0.0
-        return (df['Close'].iloc[end_idx] - df['Close'].iloc[start_idx]) / df['Close'].iloc[start_idx] * 100
-    
-    def calculate_all_time_stats(self, df: pd.DataFrame) -> Dict[str, float]:
-        """Calculate all-time statistics across entire DataFrame.
-        
-        Returns:
-            Dictionary with current_price, ath (all-time high), atl (all-time low), 
-            avg_volume, price_change_24h
-        """
-        if df.empty:
-            return {
-                'current_price': 0,
-                'ath': 0,
-                'atl': 0,
-                'avg_volume': 0,
-                'price_change_24h': 0
-            }
-        
-        return {
-            'current_price': df['Close'].iloc[-1],
-            'ath': df['High'].max(),
-            'atl': df['Low'].min(),
-            'avg_volume': df['Volume'].mean(),
-            'price_change_24h': self._calculate_price_change(df, -2, -1)
-        }
-    
-    def calculate_period_stats(self, df: pd.DataFrame) -> Dict[str, float]:
-        """Calculate statistics for a specific time period (filtered DataFrame).
-        
-        Returns:
-            Dictionary with current_price, period_change, period_high, period_low, 
-            avg_volume, data_points
-        """
-        if df.empty:
-            return {
-                'current_price': 0,
-                'period_change': 0,
-                'period_high': 0,
-                'period_low': 0,
-                'avg_volume': 0,
-                'data_points': 0
-            }
-        
-        return {
-            'current_price': df['Close'].iloc[-1],
-            'period_change': self._calculate_price_change(df, 0, -1),
-            'period_high': df['High'].max(),
-            'period_low': df['Low'].min(),
-            'avg_volume': df['Volume'].mean(),
-            'data_points': len(df)
-        }
-    
-    def get_indicator_values(self, df: pd.DataFrame) -> Dict:
-        """Extract technical indicator values from DataFrame (must have indicators added).
-        
-        Returns:
-            Dictionary with sma_50, sma_200, ema_50, ema_200, and trend signal.
-            Returns None for missing indicators.
-        """
-        if df.empty:
-            return {
-                'sma_50': None,
-                'sma_200': None,
-                'ema_50': None,
-                'ema_200': None,
-                'trend': None
-            }
-        
-        # Get latest values if columns exist
-        sma_50 = df['SMA_50'].iloc[-1] if 'SMA_50' in df.columns and not df['SMA_50'].isna().iloc[-1] else None
-        sma_200 = df['SMA_200'].iloc[-1] if 'SMA_200' in df.columns and not df['SMA_200'].isna().iloc[-1] else None
-        ema_50 = df['EMA_50'].iloc[-1] if 'EMA_50' in df.columns and not df['EMA_50'].isna().iloc[-1] else None
-        ema_200 = df['EMA_200'].iloc[-1] if 'EMA_200' in df.columns and not df['EMA_200'].isna().iloc[-1] else None
-        
-        # Determine trend based on SMAs
-        trend = None
-        if sma_50 is not None and sma_200 is not None:
-            trend = 'bullish' if sma_50 > sma_200 else 'bearish'
-        
-        return {
-            'sma_50': sma_50,
-            'sma_200': sma_200,
-            'ema_50': ema_50,
-            'ema_200': ema_200,
-            'trend': trend
-        }
-    
-    # Deprecated methods - kept for backward compatibility
-    def get_symbol_stats(self, df: pd.DataFrame) -> Dict[str, float]:
-        """Deprecated: Use calculate_all_time_stats() instead."""
-        return self.calculate_all_time_stats(df)
-    
-    def calculate_basic_stats(self, df: pd.DataFrame) -> Dict[str, float]:
-        """Deprecated: Use calculate_all_time_stats() or calculate_period_stats() instead."""
-        stats = self.calculate_all_time_stats(df)
-        return {
-            'latest_price': stats['current_price'],
-            'price_change_24h': stats['price_change_24h'],
-            'high_price': stats['ath'],
-            'low_price': stats['atl'],
-            'data_points': len(df) if not df.empty else 0
-        }
-    
-    def calculate_technical_indicators(self, df: pd.DataFrame) -> Dict:
-        """Deprecated: Use add_technical_indicators() then get_indicator_values() instead."""
-        return self.get_indicator_values(df)
-    
-    def fetch_multiple_symbols(self, symbols: List[str]) -> Dict[str, pd.DataFrame]:
-        """Fetch data for multiple symbols."""
-        result = {}
-        for symbol in symbols:
-            df = self.fetch_historical_data(symbol)
-            if not df.empty:
-                df = self.add_moving_averages(df)
-                result[symbol] = df
-        return result
     
     def calculate_rolling_correlation(self, df1: pd.DataFrame, df2: pd.DataFrame, window: int = 30) -> pd.Series:
         """Calculate rolling Pearson correlation between two price series.

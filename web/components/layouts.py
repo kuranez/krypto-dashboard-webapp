@@ -1,9 +1,12 @@
-from config import AppConfig
 from typing import Dict
+
+from app.config import AppConfig, get_config
 from components.colors import to_rgba
+
+
 def plotly_legend_config(title_text: str = "", config: AppConfig = None) -> Dict:
     if config is None:
-        config = AppConfig()
+        config = get_config()
     
     return dict(
         orientation="h",

@@ -3,7 +3,7 @@ Pytest tests to verify the correlation and beta calculations work correctly.
 """
 import pytest
 import pandas as pd
-from data_manager import DataManager
+from app.data_manager import DataManager
 
 
 @pytest.fixture

@@ -8,8 +8,8 @@ import pandas as pd
 import plotly.graph_objects as go
 from typing import Dict, Optional, Tuple
 
+from app.config import get_config
 from components.colors import to_rgba
-from config import AppConfig
 from figures import (
     create_simple_price_chart as _create_simple_price_chart,
     create_candlestick as _create_candlestick,
@@ -22,7 +22,7 @@ class FigureFactory:
     """Factory class for creating standardized Plotly figures."""
     
     def __init__(self):
-        self.config = AppConfig()
+        self.config = get_config()
     
     def convert_color(self, color_name: str, opacity: float = 0.8) -> str:
         """Convert a color name to rgba format using shared utility."""
@@ -58,9 +58,10 @@ class FigureFactory:
         period: str,
         mapped_range: Optional[Tuple[pd.Timestamp, pd.Timestamp]] = None,
         legend_config: Optional[Dict] = None,
-        margins: Optional[Dict] = None
+        margins: Optional[Dict] = None,
+        height: int = 1050,
     ) -> go.Figure:
         """Create the detailed price + indicators + volume figure used in the detailed dashboard."""
         return _create_detailed_price_figure(
-            df, symbol, period, mapped_range, legend_config, margins, self.config
+            df, symbol, period, mapped_range, legend_config, margins, self.config, height
         )

@@ -1,5 +1,6 @@
 import panel as pn
-from config import AppConfig
+
+from app.config import AppConfig
 
 def create_header(title: str, color: str) -> pn.pane.Markdown:
     return pn.pane.Markdown(

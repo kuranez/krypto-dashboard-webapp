@@ -5,11 +5,10 @@ Manages discovery and loading of dashboard modules.
 
 import importlib.util
 import inspect
-import sys
 from pathlib import Path
 from typing import Dict, Type
 
-from base_dashboard import BaseDashboard
+from app.base_dashboard import BaseDashboard
 
 class DashboardRegistry:
     """Registry for discovering and managing dashboard modules."""
@@ -42,15 +41,8 @@ class DashboardRegistry:
     
     def _load_dashboard_module(self, file_path: Path):
         """Load a dashboard module and extract dashboard classes."""
-        module_name = file_path.stem
-        
-        # Ensure the app directory is on sys.path so dashboards can import shared modules
-        app_dir = Path(__file__).parent
-        app_root = app_dir.parent  # parent of app_dir contains dashboards
-        for p in (str(app_root), str(app_dir)):
-            if p not in sys.path:
-                sys.path.insert(0, p)
-        
+        module_name = f"dashboards.{file_path.stem}"
+
         # Load the module
         spec = importlib.util.spec_from_file_location(module_name, file_path)
         if spec is None or spec.loader is None:
